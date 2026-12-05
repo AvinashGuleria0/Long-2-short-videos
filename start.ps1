@@ -67,15 +67,24 @@ if (Get-Command "yt-dlp" -ErrorAction SilentlyContinue) {
     Write-Host "    [WARNING] yt-dlp could not be installed automatically. Run: winget install yt-dlp.yt-dlp" -ForegroundColor DarkYellow
 }
 
-# 4b. Check Python 3 & requirements.txt
+# 4b. Check Python 3 & requirements.txt (verify --version to bypass Windows Store stub)
 Write-Host ""
 Write-Host "[4b/6] Checking Python 3 & AI/OpenCV packages..." -ForegroundColor Yellow
-if (-not (Get-Command "python" -ErrorAction SilentlyContinue)) {
-    Write-Host "[!] Python 3 missing. Attempting installation via winget..." -ForegroundColor Yellow
+$hasRealPython = $false
+try {
+    $pyOut = & python --version 2>&1
+    if ($LASTEXITCODE -eq 0 -and $pyOut -match "Python 3") { $hasRealPython = $true }
+} catch {}
+if (-not $hasRealPython) {
+    Write-Host "[!] Real Python 3 missing. Attempting installation via winget..." -ForegroundColor Yellow
     winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
     $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+    try {
+        $pyOut = & python --version 2>&1
+        if ($LASTEXITCODE -eq 0 -and $pyOut -match "Python 3") { $hasRealPython = $true }
+    } catch {}
 }
-if (Get-Command "python" -ErrorAction SilentlyContinue) {
+if ($hasRealPython) {
     if (Test-Path "scripts/requirements.txt") {
         Write-Host "    Installing Python packages (faster-whisper, opencv, numpy)..." -ForegroundColor Yellow
         python -m pip install --quiet -r scripts/requirements.txt

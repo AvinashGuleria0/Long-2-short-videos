@@ -16,21 +16,21 @@ const IS_WINDOWS = process.platform === "win32";
 const SCRIPTS_DIR = path.resolve(__dirname, "..", "scripts");
 
 /**
- * Ensure audio is under Groq's 25MB upload limit by compressing to mp3 if needed
+ * Ensure audio is under Groq's upload limit by compressing to 32kbps mono mp3 if needed.
  */
 function prepareAudioForGroq(audioPath) {
   const stat = fs.statSync(audioPath);
   const sizeMB = stat.size / (1024 * 1024);
 
-  // If already under 24MB and not a massive WAV, return as is
-  if (sizeMB < 24 && !audioPath.toLowerCase().endsWith('.wav')) {
+  // If already under 18MB and not WAV, return as is
+  if (sizeMB < 18 && !audioPath.toLowerCase().endsWith('.wav')) {
     return audioPath;
   }
 
-  // Compress to mp3 (mono, 64kbps) which stays ~0.5MB per minute (a 45-min video is under 23MB)
+  // Compress to mp3 (mono, 32kbps, 16kHz) -> ~0.24MB/min (~14MB per hour)
   const dir = path.dirname(audioPath);
   const baseName = path.basename(audioPath, path.extname(audioPath));
-  const compressedPath = path.join(dir, `${baseName}-groq.mp3`);
+  const compressedPath = path.join(dir, `${baseName}-groq32.mp3`);
 
   if (fs.existsSync(compressedPath)) {
     return compressedPath;
@@ -41,7 +41,7 @@ function prepareAudioForGroq(audioPath) {
     "-vn",
     "-ac", "1",
     "-ar", "16000",
-    "-b:a", "64k",
+    "-b:a", "32k",
     "-y",
     compressedPath
   ], {
@@ -56,6 +56,46 @@ function prepareAudioForGroq(audioPath) {
   }
 
   return audioPath;
+}
+
+/**
+ * Split oversized audio (>18MB) into 20-minute chunks so Groq Whisper never hits 413.
+ */
+function splitAudioChunksIfNeeded(audioPath, maxMB = 18, chunkSeconds = 1200) {
+  const sizeMB = fs.statSync(audioPath).size / (1024 * 1024);
+  if (sizeMB <= maxMB) {
+    return [{ file: audioPath, offset: 0 }];
+  }
+
+  const dir = path.dirname(audioPath);
+  const baseName = path.basename(audioPath, path.extname(audioPath));
+  const pattern = path.join(dir, `${baseName}-chunk-%03d.mp3`);
+
+  const res = spawnSync("ffmpeg", [
+    "-i", audioPath,
+    "-f", "segment",
+    "-segment_time", String(chunkSeconds),
+    "-c", "copy",
+    "-y",
+    pattern,
+  ], { timeout: 300000, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+
+  if (res.status !== 0) {
+    return [{ file: audioPath, offset: 0 }];
+  }
+
+  const files = fs.readdirSync(dir)
+    .filter((f) => f.startsWith(`${baseName}-chunk-`) && f.endsWith(".mp3"))
+    .sort();
+
+  if (files.length === 0) {
+    return [{ file: audioPath, offset: 0 }];
+  }
+
+  return files.map((f, idx) => ({
+    file: path.join(dir, f),
+    offset: idx * chunkSeconds,
+  }));
 }
 
 /**
@@ -106,42 +146,66 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
     try {
       const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
       const readyAudio = prepareAudioForGroq(audioPath);
-      
-      const transcription = await groq.audio.transcriptions.create({
-        file: fs.createReadStream(readyAudio),
-        model: whisperModel,
-        prompt: options.prompt || HINGLISH_WHISPER_PROMPT,
-        response_format: "verbose_json",
-        timestamp_granularities: ["segment", "word"],
-      });
-      
-      const rawWords = transcription.words || [];
+      const chunks = splitAudioChunksIfNeeded(readyAudio);
 
-      // Check if Groq returned word-level timestamps; if empty, synthesize word-level timestamps from segments
-      const segments = (transcription.segments || []).map(seg => {
-        let segWords = rawWords.filter(w => w.start >= seg.start - 0.05 && w.end <= seg.end + 0.15);
-        if (segWords.length === 0 && (seg.text || '').trim()) {
-          const tokens = seg.text.trim().split(/\s+/).filter(Boolean);
-          const dur = Math.max(0.1, seg.end - seg.start);
-          const step = dur / tokens.length;
-          segWords = tokens.map((token, idx) => ({
-            word: token,
-            start: Number((seg.start + idx * step).toFixed(2)),
-            end: Number((seg.start + (idx + 1) * step).toFixed(2)),
-          }));
+      let allSegments = [];
+      let totalDuration = 0;
+      let detectedLanguage = "unknown";
+
+      for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+        const { file: chunkFile, offset } = chunks[cIdx];
+        if (chunks.length > 1 && typeof onProgress === 'function') {
+          onProgress(`Transcribing audio chunk ${cIdx + 1}/${chunks.length} via Groq Whisper...`);
         }
-        return {
-          start: seg.start,
-          end: seg.end,
-          text: seg.text,
-          words: segWords,
-        };
-      });
+
+        const transcription = await groq.audio.transcriptions.create({
+          file: fs.createReadStream(chunkFile),
+          model: whisperModel,
+          prompt: options.prompt || HINGLISH_WHISPER_PROMPT,
+          response_format: "verbose_json",
+          timestamp_granularities: ["segment", "word"],
+        });
+
+        if (detectedLanguage === "unknown" && transcription.language) {
+          detectedLanguage = transcription.language;
+        }
+        totalDuration += transcription.duration || 0;
+
+        const rawWords = (transcription.words || []).map(w => ({
+          ...w,
+          start: Number(((w.start || 0) + offset).toFixed(3)),
+          end: Number(((w.end || 0) + offset).toFixed(3)),
+        }));
+
+        const chunkSegments = (transcription.segments || []).map(seg => {
+          const segStart = Number(((seg.start || 0) + offset).toFixed(3));
+          const segEnd = Number(((seg.end || 0) + offset).toFixed(3));
+          let segWords = rawWords.filter(w => w.start >= segStart - 0.05 && w.end <= segEnd + 0.15);
+          if (segWords.length === 0 && (seg.text || '').trim()) {
+            const tokens = seg.text.trim().split(/\s+/).filter(Boolean);
+            const dur = Math.max(0.1, segEnd - segStart);
+            const step = dur / tokens.length;
+            segWords = tokens.map((token, idx) => ({
+              word: token,
+              start: Number((segStart + idx * step).toFixed(2)),
+              end: Number((segStart + (idx + 1) * step).toFixed(2)),
+            }));
+          }
+          return {
+            start: segStart,
+            end: segEnd,
+            text: seg.text,
+            words: segWords,
+          };
+        });
+
+        allSegments.push(...chunkSegments);
+      }
 
       const rawTranscript = {
-        language: transcription.language || "unknown",
-        duration: transcription.duration || 0,
-        segments,
+        language: detectedLanguage,
+        duration: totalDuration,
+        segments: allSegments,
       };
       const transcript = await normalizeTranscriptToRomanHinglish(rawTranscript);
       

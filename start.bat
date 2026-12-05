@@ -98,16 +98,16 @@ if %errorlevel% neq 0 (
     echo     [OK] yt-dlp is available (v!YTDLP_VER!)
 )
 
-:: 4b. Check Python 3 & Python dependencies
+:: 4b. Check Python 3 & Python dependencies (test --version to bypass Windows Store stub)
 echo.
 echo [4b/6] Checking Python 3 ^& AI/OpenCV packages...
-where python >nul 2>&1
+python --version >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [!] Python 3 not found. Installing via winget...
+    echo [!] Real Python 3 not found. Installing via winget...
     winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
     for /f "tokens=*" %%p in ('powershell -Command "[System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%p;%PATH%"
 )
-where python >nul 2>&1
+python --version >nul 2>&1
 if %errorlevel% equ 0 (
     if exist "scripts\requirements.txt" (
         echo     Installing Python packages (faster-whisper, opencv, numpy)...
