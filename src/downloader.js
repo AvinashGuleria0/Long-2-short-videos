@@ -6,38 +6,33 @@
 import { spawn, spawnSync } from "child_process";
 import path from "path";
 import fs from "fs";
+import {
+  getJsRuntimeArgs,
+  createTempCookieCopy,
+  cleanupTempCookieCopy,
+} from "./cookies.js";
 
-// Detect user's default browser or cookies.txt file for cookie extraction
-function getCookieArgs() {
-  // 1. Check if a cookies.txt file exists in the project root or temp directory
-  const rootCookies = path.resolve("cookies.txt");
-  if (fs.existsSync(rootCookies)) {
-    console.log(`[Downloader] Using custom cookies file: ${rootCookies}`);
-    return ["--cookies", rootCookies];
-  }
-
-  // 2. Try detected browser cookies (e.g. Chrome, Edge, Firefox, Brave)
-  const browsers = ['chrome', 'edge', 'firefox', 'opera', 'brave', 'chromium'];
+// Detect browsers whose cookies yt-dlp can read as a fallback
+function getBrowserCookieArgsList() {
+  const browsers = ['firefox', 'edge', 'chrome', 'brave', 'opera', 'chromium'];
+  const available = [];
   for (const browser of browsers) {
     try {
       const test = spawnSync("yt-dlp", ["--cookies-from-browser", browser, "--version"], {
         timeout: 5000, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
       });
       if (test.status === 0) {
-        return ["--cookies-from-browser", browser];
+        available.push({ browser, args: ["--cookies-from-browser", browser] });
       }
     } catch (e) { /* continue */ }
   }
-  return null;
+  return available;
 }
 
 /**
  * Download video from YouTube using yt-dlp
- * Handles 403 errors with retry strategies:
- * 1. Default download
- * 2. With browser cookies
- * 3. With Android player client
- * 4. Audio-only fallback
+ * Handles JS runtime detection, saved cookies.txt (via temp copy),
+ * alternative player clients, and browser cookie fallbacks.
  */
 export async function downloadVideo(url, outputDir, onLog, quality = "1080p") {
   fs.mkdirSync(outputDir, { recursive: true });
@@ -45,138 +40,134 @@ export async function downloadVideo(url, outputDir, onLog, quality = "1080p") {
 
   const heightLimit = quality === "720p" ? 720 : (quality === "4k" ? 2160 : 1080);
   const formatSelector = `bestvideo[height<=${heightLimit}]+bestaudio/best[height<=${heightLimit}]/best`;
-  const cookieArgs = getCookieArgs();
+  const jsRuntimeArgs = getJsRuntimeArgs();
+  const tempCookieFile = createTempCookieCopy();
+  const browserFallbacks = getBrowserCookieArgsList();
 
-  console.log(`[Downloader] Starting download for: ${url} (Target Quality: ${quality}, height limit: ${heightLimit}p)`);
+  console.log(`[Downloader] Starting download for: ${url} (Target Quality: ${quality}, height limit: ${heightLimit}p, JS runtime: ${jsRuntimeArgs.join(" ") || "default"})`);
 
-  // Strategy list — try updated modern default client first, then Web/iOS/VR, then Cookies
-  const strategies = [
-    {
-      name: "Modern Default Client (HD/4K stream)",
-      args: [
-        "-f", formatSelector,
-        "--force-overwrites",
-        "--merge-output-format", "mp4",
-        "--no-check-certificates",
-        "-o", outputTemplate,
-        url,
-      ],
-    },
-    {
-      name: "Android VR + Web client",
-      args: [
-        "-f", formatSelector,
-        "--force-overwrites",
-        "--merge-output-format", "mp4",
-        "--extractor-args", "youtube:player_client=android_vr,web",
-        "--no-check-certificates",
-        "-o", outputTemplate,
-        url,
-      ],
-    },
-    {
-      name: "iOS client (HD stream)",
-      args: [
-        "-f", formatSelector,
-        "--force-overwrites",
-        "--merge-output-format", "mp4",
-        "--extractor-args", "youtube:player_client=ios,web",
-        "--no-check-certificates",
-        "-o", outputTemplate,
-        url,
-      ],
-    },
-    ...(cookieArgs ? [{
-      name: `Authentication Cookies (${cookieArgs.join(" ")})`,
-      args: [
-        "-f", formatSelector,
-        "--force-overwrites",
-        "--merge-output-format", "mp4",
-        ...cookieArgs,
-        "--no-check-certificates",
-        "-o", outputTemplate,
-        url,
-      ],
-    }] : []),
-  ];
+  try {
+    const baseArgs = [
+      ...jsRuntimeArgs,
+      "-f", formatSelector,
+      "--force-overwrites",
+      "--merge-output-format", "mp4",
+      "--no-check-certificates",
+    ];
 
-  let lastError = "";
+    const strategies = [
+      {
+        name: "Modern Default Client (HD/4K stream)",
+        args: [...baseArgs, "-o", outputTemplate, url],
+      },
+      ...(tempCookieFile ? [{
+        name: "Saved YouTube Cookies (cookies.txt)",
+        args: [...baseArgs, "--cookies", tempCookieFile, "-o", outputTemplate, url],
+      }] : []),
+      {
+        name: "Android VR + Web client",
+        args: [...baseArgs, "--extractor-args", "youtube:player_client=android_vr,web", "-o", outputTemplate, url],
+      },
+      {
+        name: "iOS client (HD stream)",
+        args: [...baseArgs, "--extractor-args", "youtube:player_client=ios,web", "-o", outputTemplate, url],
+      },
+      {
+        name: "TV + Web client fallback",
+        args: [
+          ...baseArgs,
+          "--extractor-args", "youtube:player_client=tv,web",
+          ...(tempCookieFile ? ["--cookies", tempCookieFile] : []),
+          "-o", outputTemplate,
+          url,
+        ],
+      },
+      ...browserFallbacks.map(({ browser, args }) => ({
+        name: `Browser Cookies (${browser})`,
+        args: [...baseArgs, ...args, "-o", outputTemplate, url],
+      })),
+    ];
 
-  for (const strategy of strategies) {
-    if (onLog) onLog(`Trying: ${strategy.name}...`);
+    let lastError = "";
 
-    const result = spawnSync("yt-dlp", strategy.args, {
-      timeout: 600000,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    for (const strategy of strategies) {
+      if (onLog) onLog(`Trying: ${strategy.name}...`);
 
-    if (result.error) {
-      lastError = result.error.message;
-      continue;
-    }
+      const result = spawnSync("yt-dlp", strategy.args, {
+        timeout: 600000,
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      });
 
-    if (result.status !== 0) {
-      lastError = (result.stderr || "").trim();
-      // If it's a 403 error, try next strategy
-      if (lastError.includes("403") || lastError.includes("Forbidden")) {
-        if (onLog) onLog(`Strategy "${strategy.name}" got 403, trying next...`);
+      if (result.error) {
+        lastError = result.error.message;
         continue;
       }
-      // Other errors — also try next
-      continue;
-    }
 
-    // Success — find the output file
-    const stdout = (result.stdout || "").trim();
-    console.log(`[Downloader] Download completed successfully with strategy: ${strategy.name}`);
-    const outputPath = stdout.split("\n").pop() || "";
+      if (result.status !== 0) {
+        const stderr = (result.stderr || "").trim();
+        if (!lastError || !stderr.includes("could not find")) {
+          lastError = stderr;
+        }
+        if (stderr.includes("403") || stderr.includes("Forbidden")) {
+          if (onLog) onLog(`Strategy "${strategy.name}" got 403, trying next...`);
+        }
+        continue;
+      }
 
-    let finalFile = null;
-    if (outputPath) {
-      const normalizedPath = path.normalize(outputPath.trim());
-      if (fs.existsSync(normalizedPath)) {
-        finalFile = normalizedPath;
+      // Success — find the output file
+      const stdout = (result.stdout || "").trim();
+      console.log(`[Downloader] Download completed successfully with strategy: ${strategy.name}`);
+      const outputPath = stdout.split("\n").pop() || "";
+
+      let finalFile = null;
+      if (outputPath) {
+        const normalizedPath = path.normalize(outputPath.trim());
+        if (fs.existsSync(normalizedPath)) {
+          finalFile = normalizedPath;
+        }
+      }
+
+      if (!finalFile) {
+        finalFile = findLatestVideo(outputDir);
+      }
+
+      if (finalFile) {
+        try {
+          const probe = spawnSync("ffprobe", [
+            "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,codec_name",
+            "-of", "json",
+            finalFile
+          ], { encoding: "utf-8" });
+          if (probe.status === 0) {
+            const probeData = JSON.parse(probe.stdout);
+            const vstream = probeData.streams?.[0];
+            if (vstream) {
+              console.log(`[Downloader] Verified stream resolution: ${vstream.width}x${vstream.height} (${vstream.codec_name})`);
+              if (onLog) onLog(`Resolution: ${vstream.width}x${vstream.height} (${vstream.codec_name})`);
+            }
+          }
+        } catch (e) { /* ignore probe failure */ }
+        return finalFile;
       }
     }
 
-    if (!finalFile) {
-      finalFile = findLatestVideo(outputDir);
-    }
-
-    if (finalFile) {
-      try {
-        const probe = spawnSync("ffprobe", [
-          "-v", "error",
-          "-select_streams", "v:0",
-          "-show_entries", "stream=width,height,codec_name",
-          "-of", "json",
-          finalFile
-        ], { encoding: "utf-8" });
-        if (probe.status === 0) {
-          const probeData = JSON.parse(probe.stdout);
-          const vstream = probeData.streams?.[0];
-          if (vstream) {
-            console.log(`[Downloader] Verified stream resolution: ${vstream.width}x${vstream.height} (${vstream.codec_name})`);
-            if (onLog) onLog(`Resolution: ${vstream.width}x${vstream.height} (${vstream.codec_name})`);
-          }
-        }
-      } catch (e) { /* ignore probe failure */ }
-      return finalFile;
-    }
+    // All strategies failed
+    throw new Error(
+      `Download failed after trying all strategies.\n` +
+      `Last error: ${lastError}\n\n` +
+      `💡 Try these fixes:\n` +
+      `   1. Click "🍪 Cookies" in the header and paste fresh YouTube cookies (JSON or Netscape)\n` +
+      `   2. Update yt-dlp: pip install --upgrade yt-dlp\n` +
+      `   3. Log into YouTube in Firefox (Chrome/Edge lock cookies on Windows)\n` +
+      `   4. Check if the video is available in your region`
+    );
+  } finally {
+    cleanupTempCookieCopy(tempCookieFile);
   }
-
-  // All strategies failed
-  throw new Error(
-    `Download failed after trying all strategies.\n` +
-    `Last error: ${lastError}\n\n` +
-    `💡 Try these fixes:\n` +
-    `   1. Update yt-dlp: pip install --upgrade yt-dlp\n` +
-    `   2. Make sure you're logged into YouTube in Chrome/Edge\n` +
-    `   3. Try a different video URL\n` +
-    `   4. Check if the video is available in your region`
-  );
 }
 
 /**

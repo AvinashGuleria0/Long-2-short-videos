@@ -26,13 +26,16 @@ def detect_device():
     return "cpu", "int8"
 
 
-def transcribe_audio(audio_path, model_size, device, compute_type):
+def transcribe_audio(audio_path, model_size, device, compute_type, initial_prompt=None):
     """Run transcription and materialize all segments eagerly."""
     from faster_whisper import WhisperModel
 
     print(f"Loading Whisper model '{model_size}' on {device} ({compute_type})...", file=sys.stderr, flush=True)
     model = WhisperModel(model_size, device=device, compute_type=compute_type)
-    segments_gen, info = model.transcribe(audio_path, word_timestamps=True, vad_filter=True)
+    kwargs = {"word_timestamps": True, "vad_filter": True}
+    if initial_prompt:
+        kwargs["initial_prompt"] = initial_prompt
+    segments_gen, info = model.transcribe(audio_path, **kwargs)
 
     # Eagerly consume the generator so any CUDA errors surface here
     segments = list(segments_gen)
@@ -41,11 +44,12 @@ def transcribe_audio(audio_path, model_size, device, compute_type):
 
 def main():
     if len(sys.argv) < 2:
-        print(json.dumps({"error": "Usage: whisper_transcribe.py <audio_file> [model_size]"}), file=sys.stderr)
+        print(json.dumps({"error": "Usage: whisper_transcribe.py <audio_file> [model_size] [initial_prompt]"}), file=sys.stderr)
         sys.exit(1)
 
     audio_path = sys.argv[1]
     model_size = sys.argv[2] if len(sys.argv) > 2 else "base"
+    initial_prompt = sys.argv[3] if len(sys.argv) > 3 else "Hello guys aaj hum GTA 6 khelne vale hain, let's go! Video ko like aur subscribe kar dena."
 
     try:
         from faster_whisper import WhisperModel
@@ -57,12 +61,12 @@ def main():
     device, compute_type = detect_device()
 
     try:
-        segments, info = transcribe_audio(audio_path, model_size, device, compute_type)
+        segments, info = transcribe_audio(audio_path, model_size, device, compute_type, initial_prompt)
     except Exception as e:
         if device != "cpu":
             print(f"Warning: {device} failed ({e}). Falling back to CPU.", file=sys.stderr, flush=True)
             device, compute_type = "cpu", "int8"
-            segments, info = transcribe_audio(audio_path, model_size, device, compute_type)
+            segments, info = transcribe_audio(audio_path, model_size, device, compute_type, initial_prompt)
         else:
             raise
 

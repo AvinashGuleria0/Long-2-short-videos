@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import { fileURLToPath } from "url";
 import Groq from "groq-sdk";
+import { HINGLISH_WHISPER_PROMPT, normalizeTranscriptToRomanHinglish } from "./hinglish.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,8 +90,12 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
     const cached = JSON.parse(fs.readFileSync(cacheFile, "utf-8"));
     const totalWords = (cached.segments || []).reduce((acc, s) => acc + (s.words?.length || 0), 0);
     if (totalWords > 0) {
+      const normalizedCached = await normalizeTranscriptToRomanHinglish(cached);
+      if (normalizedCached !== cached) {
+        fs.writeFileSync(cacheFile, JSON.stringify(normalizedCached, null, 2));
+      }
       console.log(`[Transcriber] Loaded ${totalWords} words from transcript cache: ${path.basename(cacheFile)}`);
-      return cached;
+      return normalizedCached;
     }
     console.log(`[Transcriber] Cached transcript had 0 words; invalidating cache and re-synthesizing words.`);
   }
@@ -105,6 +110,7 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
       const transcription = await groq.audio.transcriptions.create({
         file: fs.createReadStream(readyAudio),
         model: whisperModel,
+        prompt: options.prompt || HINGLISH_WHISPER_PROMPT,
         response_format: "verbose_json",
         timestamp_granularities: ["segment", "word"],
       });
@@ -132,11 +138,12 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
         };
       });
 
-      const transcript = {
+      const rawTranscript = {
         language: transcription.language || "unknown",
         duration: transcription.duration || 0,
         segments,
       };
+      const transcript = await normalizeTranscriptToRomanHinglish(rawTranscript);
       
       fs.writeFileSync(cacheFile, JSON.stringify(transcript, null, 2));
       return transcript;
@@ -155,7 +162,7 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
   // Use async spawn to avoid blocking Node.js event loop
   const raw = await new Promise((resolve, reject) => {
     import("child_process").then(({ spawn }) => {
-      const child = spawn(python, [script, audioPath, modelSize], {
+      const child = spawn(python, [script, audioPath, modelSize, options.prompt || HINGLISH_WHISPER_PROMPT], {
         windowsHide: true,
       });
 
@@ -211,11 +218,13 @@ export async function transcribeAudio(audioPath, cacheDir, modelSize = "base", o
     })),
   }));
 
-  const transcript = {
+  const rawTranscript = {
     segments,
     language: raw.language || "unknown",
     duration: raw.duration || (segments.length > 0 ? segments[segments.length - 1].end : 0),
   };
+
+  const transcript = await normalizeTranscriptToRomanHinglish(rawTranscript);
 
   // Cache result
   fs.writeFileSync(cacheFile, JSON.stringify(transcript, null, 2));

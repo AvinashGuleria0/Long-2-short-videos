@@ -63,6 +63,11 @@
             </div>
           </div>
 
+          <button type="button" id="cookies-btn" class="cookies-pill-btn" title="Paste YouTube Cookies (JSON or Netscape) for HD/4K & bot-check bypass">
+            <span>🍪</span>
+            <span id="cookies-btn-text">Cookies</span>
+          </button>
+
           <div class="connection-status-pill">
             <span class="status-dot" id="connection-dot"></span>
             <span class="status-text" id="connection-text">Connecting...</span>
@@ -549,57 +554,10 @@
           <h3 class="modal-title">Edit Clip</h3>
           <button class="modal-close" id="editor-close">&times;</button>
         </div>
-        <div class="modal-body">
-          <div class="editor-canvas-wrapper">
-            <!-- Aspect Ratio Selector -->
-            <div class="ratio-selector" id="ratio-selector">
-              <button class="ratio-btn active" data-ratio="9:16" title="Vertical (TikTok, Reels, Shorts)">9:16</button>
-              <button class="ratio-btn" data-ratio="16:9" title="Horizontal (YouTube)">16:9</button>
-              <button class="ratio-btn" data-ratio="1:1" title="Square (Instagram)">1:1</button>
-            </div>
-            <div class="editor-canvas-container" id="editor-canvas-container">
-              <video id="editor-video" playsinline loop></video>
-            </div>
-            <!-- Volume Control -->
-            <div class="editor-volume-bar">
-              <button class="volume-toggle" id="volume-toggle" title="Toggle Mute">
-                <svg class="vol-icon-on" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.5L4.5 5.5H2v5h2.5L8 13.5V2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 5.5a3.5 3.5 0 010 5M12.5 3.5a6 6 0 010 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-                <svg class="vol-icon-off" width="16" height="16" viewBox="0 0 16 16" fill="none" style="display:none"><path d="M8 2.5L4.5 5.5H2v5h2.5L8 13.5V2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 6l3.5 4M14.5 6L11 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-              </button>
-              <input type="range" id="volume-slider" min="0" max="1" value="0.7" step="0.05" class="volume-slider" />
-            </div>
-          </div>
-          <div class="editor-controls">
-            <div class="control-section-label">✂️ Trim</div>
-            <div class="control-group">
-              <label>
-                <span>Clip Length</span>
-                <span id="editor-val-length">0s</span>
-              </label>
-              <div class="range-slider-wrap">
-                <input type="range" id="editor-start" min="0" max="100" value="0" step="0.1">
-                <input type="range" id="editor-end" min="0" max="100" value="100" step="0.1">
-              </div>
-            </div>
-            <div class="control-section-label">📐 Aspect Ratio & Quality</div>
-            <div class="control-group">
-              <label>
-                <span>Current Ratio</span>
-                <span id="editor-val-ratio">9:16</span>
-              </label>
-            </div>
-            <div class="control-group">
-              <label>
-                <span>Render Resolution</span>
-                <select id="editor-quality-select" style="background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 10px;font-size:0.8rem;outline:none;">
-                  <option value="1080p" selected>1080p (Full HD)</option>
-                  <option value="720p">720p (Fast)</option>
-                </select>
-              </label>
-            </div>
-
-            <!-- Caption Toggle -->
-            <div class="control-section-label">🔤 Captions</div>
+        <div class="modal-body editor-three-col">
+          <!-- LEFT COLUMN: Subtitle & Font Edits -->
+          <div class="editor-controls editor-col-left">
+            <div class="control-section-label" style="border-top:none;margin-top:0;padding-top:0;">🔤 Subtitle & Position</div>
             <div class="control-group">
               <label>
                 <span>Burn-in Subtitles</span>
@@ -612,51 +570,286 @@
                 </label>
               </div>
             </div>
+            <div class="control-group" id="editor-sub-pos-group">
+              <label>
+                <span>Subtitle Position (X / Y)</span>
+                <span id="editor-val-subpos">50% , 66%</span>
+              </label>
+              <div class="sub-pos-grid">
+                <div class="sub-pos-axis">
+                  <span class="sub-pos-label">X</span>
+                  <input type="range" id="editor-sub-x-range" min="2" max="98" value="50" step="1">
+                  <input type="number" id="editor-sub-x-num" min="2" max="98" value="50" step="1" class="sub-pos-num">
+                  <span class="sub-pos-unit">%</span>
+                </div>
+                <div class="sub-pos-axis">
+                  <span class="sub-pos-label">Y</span>
+                  <input type="range" id="editor-sub-y-range" min="2" max="98" value="66" step="1">
+                  <input type="number" id="editor-sub-y-num" min="2" max="98" value="66" step="1" class="sub-pos-num">
+                  <span class="sub-pos-unit">%</span>
+                </div>
+              </div>
+              <div class="sub-pos-actions">
+                <button type="button" class="btn-secondary btn-xs" id="editor-sub-undo" title="Undo position change" disabled>↩ Undo</button>
+                <button type="button" class="btn-secondary btn-xs" id="editor-sub-redo" title="Redo position change" disabled>↪ Redo</button>
+                <button type="button" class="btn-secondary btn-xs" id="editor-sub-reset" title="Reset to default position">⟲ Reset</button>
+              </div>
+            </div>
 
-            <div class="control-section-label">🔍 Transform</div>
+            <div class="control-section-label">🎨 Font & Caption Style</div>
             <div class="control-group">
               <label>
-                <span>Zoom Level</span>
-                <span id="editor-val-zoom">1.0x</span>
+                <span>Quick Presets</span>
               </label>
-              <input type="range" id="editor-zoom" min="0.1" max="3.0" value="1.0" step="0.1">
-            </div>
-            
-            <div class="control-section-label">🎨 Color & Filters</div>
-            <!-- Filters -->
-            <div class="control-group">
-              <label>
-                <span>Exposure</span>
-                <span id="editor-val-exposure">0.0</span>
-              </label>
-              <input type="range" id="editor-exposure" min="-1.0" max="1.0" value="0" step="0.05">
+              <div class="caption-presets-row" id="editor-caption-presets">
+                <button type="button" class="btn-secondary btn-xs" data-preset="hormozi">🔥 Viral Bold</button>
+                <button type="button" class="btn-secondary btn-xs" data-preset="minimal">✨ Clean</button>
+                <button type="button" class="btn-secondary btn-xs" data-preset="neon">⚡ Neon</button>
+                <button type="button" class="btn-secondary btn-xs" data-preset="cinema">🎬 Cinema</button>
+                <button type="button" class="btn-secondary btn-xs" data-preset="box">⬛ Bold Box</button>
+              </div>
             </div>
             <div class="control-group">
               <label>
-                <span>Contrast</span>
-                <span id="editor-val-contrast">1.0</span>
+                <span>Font Family</span>
+                <button type="button" class="btn-secondary btn-xs" id="editor-font-upload-btn" title="Upload .ttf or .otf font">+ Upload .TTF/.OTF</button>
+                <input type="file" id="editor-font-upload-input" accept=".ttf,.otf" style="display:none;" />
               </label>
-              <input type="range" id="editor-contrast" min="0.0" max="2.0" value="1.0" step="0.05">
+              <div class="font-picker-filters">
+                <input type="text" id="editor-font-search" placeholder="Search 40+ fonts..." class="font-search-input" />
+                <select id="editor-font-category" class="font-category-select">
+                  <option value="all">All Styles</option>
+                  <option value="Bold & Viral">Bold & Viral</option>
+                  <option value="Modern Sans">Modern Sans</option>
+                  <option value="Condensed">Condensed</option>
+                  <option value="Display & Gaming">Display & Gaming</option>
+                  <option value="Serif & Cinematic">Serif & Cinematic</option>
+                  <option value="Handwritten & Script">Handwritten & Script</option>
+                  <option value="Custom Uploaded">Custom Uploaded</option>
+                </select>
+              </div>
+              <div class="font-picker-list" id="editor-font-list"></div>
             </div>
             <div class="control-group">
               <label>
-                <span>Saturation</span>
-                <span id="editor-val-saturation">1.0</span>
+                <span>Font Size</span>
+                <span id="editor-val-sub-size">90px</span>
               </label>
-              <input type="range" id="editor-saturation" min="0.0" max="3.0" value="1.0" step="0.1">
+              <input type="range" id="editor-sub-size" min="45" max="140" value="90" step="2">
             </div>
             <div class="control-group">
               <label>
-                <span>Sharpen</span>
-                <span id="editor-val-sharpen">0.0</span>
+                <span>Format & Alignment</span>
               </label>
-              <input type="range" id="editor-sharpen" min="0.0" max="1.0" value="0.0" step="0.1">
+              <div class="style-toggles-row">
+                <button type="button" class="style-toggle-btn active" id="editor-sub-bold" title="Bold"><b>B</b></button>
+                <button type="button" class="style-toggle-btn" id="editor-sub-italic" title="Italic"><i>I</i></button>
+                <div class="style-align-group" id="editor-sub-align-group">
+                  <button type="button" class="style-toggle-btn" data-align="left" title="Align Left">⫷</button>
+                  <button type="button" class="style-toggle-btn active" data-align="center" title="Align Center">⫶</button>
+                  <button type="button" class="style-toggle-btn" data-align="right" title="Align Right">⫸</button>
+                </div>
+              </div>
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Text & Highlight Colors</span>
+              </label>
+              <div class="color-row">
+                <label class="color-chip"><span>Text</span><input type="color" id="editor-sub-color" value="#ffffff"></label>
+                <label class="color-chip"><span>Active</span><input type="color" id="editor-sub-highlight" value="#ffff00"></label>
+                <label class="color-chip"><span>Outline</span><input type="color" id="editor-sub-outline-color" value="#000000"></label>
+                <label class="color-chip"><span>Box</span><input type="color" id="editor-sub-bg-color" value="#000000"></label>
+              </div>
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Outline Width</span>
+                <span id="editor-val-sub-outline">8</span>
+              </label>
+              <input type="range" id="editor-sub-outline-width" min="0" max="16" value="8" step="1">
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Shadow</span>
+                <span id="editor-val-sub-shadow">6</span>
+              </label>
+              <input type="range" id="editor-sub-shadow" min="0" max="12" value="6" step="1">
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Background Box Opacity</span>
+                <span id="editor-val-sub-bg-opacity">0%</span>
+              </label>
+              <input type="range" id="editor-sub-bg-opacity" min="0" max="100" value="0" step="5">
+            </div>
+            <div class="control-group">
+              <label>
+                <span>Letter Spacing</span>
+                <span id="editor-val-sub-spacing">0px</span>
+              </label>
+              <input type="range" id="editor-sub-spacing" min="0" max="12" value="0" step="1">
+            </div>
+          </div>
+
+          <!-- CENTER COLUMN: Video Preview + Compact Video/Enhancer Tabs -->
+          <div class="editor-canvas-wrapper editor-col-center">
+            <!-- Aspect Ratio Selector -->
+            <div class="ratio-selector" id="ratio-selector">
+              <button class="ratio-btn active" data-ratio="9:16" title="Vertical (TikTok, Reels, Shorts)">9:16</button>
+              <button class="ratio-btn" data-ratio="16:9" title="Horizontal (YouTube)">16:9</button>
+              <button class="ratio-btn" data-ratio="1:1" title="Square (Instagram)">1:1</button>
+            </div>
+            <div class="editor-canvas-container" id="editor-canvas-container">
+              <video id="editor-video" playsinline loop></video>
+              <div class="editor-subtitle-overlay" id="editor-subtitle-overlay" title="Drag to move subtitle"></div>
+            </div>
+            <!-- Volume & Before/After Control -->
+            <div class="editor-volume-bar">
+              <button class="volume-toggle" id="volume-toggle" title="Toggle Mute">
+                <svg class="vol-icon-on" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.5L4.5 5.5H2v5h2.5L8 13.5V2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 5.5a3.5 3.5 0 010 5M12.5 3.5a6 6 0 010 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                <svg class="vol-icon-off" width="16" height="16" viewBox="0 0 16 16" fill="none" style="display:none"><path d="M8 2.5L4.5 5.5H2v5h2.5L8 13.5V2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 6l3.5 4M14.5 6L11 10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <input type="range" id="volume-slider" min="0" max="1" value="0.7" step="0.05" class="volume-slider" />
+              <button type="button" class="btn-secondary btn-xs" id="editor-compare-toggle" title="Toggle Before (Original) vs After (Enhanced) preview">👁 After</button>
+            </div>
+
+            <!-- Compact Video / Color / Enhancer Tabs -->
+            <div class="editor-center-tabs" id="editor-center-tabs">
+              <button type="button" class="editor-tab-btn active" data-tab="trim">✂️ Trim & Crop</button>
+              <button type="button" class="editor-tab-btn" data-tab="color">🎨 Color</button>
+              <button type="button" class="editor-tab-btn" data-tab="enhance">✨ Enhancer</button>
+            </div>
+
+            <div class="editor-tab-panel active" data-tab-panel="trim">
+              <div class="control-group">
+                <label>
+                  <span>Clip Length</span>
+                  <span id="editor-val-length">0s</span>
+                </label>
+                <div class="range-slider-wrap">
+                  <input type="range" id="editor-start" min="0" max="100" value="0" step="0.1">
+                  <input type="range" id="editor-end" min="0" max="100" value="100" step="0.1">
+                </div>
+              </div>
+              <div class="control-group">
+                <label>
+                  <span>Zoom Level</span>
+                  <span id="editor-val-zoom">1.0x</span>
+                </label>
+                <input type="range" id="editor-zoom" min="0.1" max="3.0" value="1.0" step="0.1">
+              </div>
+              <div class="control-group" style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:0.75rem;color:var(--text-secondary);">Ratio: <strong id="editor-val-ratio">9:16</strong></span>
+                <select id="editor-quality-select" style="background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:5px 8px;font-size:0.76rem;outline:none;">
+                  <option value="1080p" selected>1080p (Full HD)</option>
+                  <option value="720p">720p (Fast)</option>
+                  <option value="4k">4K (Ultra HD)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="editor-tab-panel" data-tab-panel="color">
+              <div class="control-group">
+                <label><span>Exposure</span><span id="editor-val-exposure">0.0</span></label>
+                <input type="range" id="editor-exposure" min="-1.0" max="1.0" value="0" step="0.05">
+              </div>
+              <div class="control-group">
+                <label><span>Contrast</span><span id="editor-val-contrast">1.0</span></label>
+                <input type="range" id="editor-contrast" min="0.0" max="2.0" value="1.0" step="0.05">
+              </div>
+              <div class="control-group">
+                <label><span>Saturation</span><span id="editor-val-saturation">1.0</span></label>
+                <input type="range" id="editor-saturation" min="0.0" max="3.0" value="1.0" step="0.1">
+              </div>
+              <div class="control-group">
+                <label><span>Sharpen</span><span id="editor-val-sharpen">0.0</span></label>
+                <input type="range" id="editor-sharpen" min="0.0" max="1.0" value="0.0" step="0.1">
+              </div>
+            </div>
+
+            <div class="editor-tab-panel" data-tab-panel="enhance">
+              <div class="enhancer-caps-banner" id="editor-enhance-caps">Detecting GPU & enhancement backends...</div>
+              <div class="control-group">
+                <label><span>Denoise / Grain</span><span id="editor-val-denoise">0%</span></label>
+                <input type="range" id="editor-enhance-denoise" min="0" max="100" value="0" step="5">
+              </div>
+              <div class="control-group">
+                <label><span>Clarity Boost</span><span id="editor-val-enhance-sharpen">0%</span></label>
+                <input type="range" id="editor-enhance-sharpen" min="0" max="100" value="0" step="5">
+              </div>
+              <div class="control-group">
+                <div class="enhancer-select-row">
+                  <select id="editor-enhance-fps" class="font-category-select" style="flex:1;">
+                    <option value="0">Source FPS</option>
+                    <option value="30">30 FPS</option>
+                    <option value="60">60 FPS (Smooth)</option>
+                  </select>
+                  <select id="editor-enhance-quality" class="font-category-select" style="flex:1;">
+                    <option value="fast">Fast Encode</option>
+                    <option value="high" selected>High Quality</option>
+                    <option value="ultra">Ultra (Slow)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="control-group">
+                <label class="enhancer-check-row">
+                  <input type="checkbox" id="editor-enhance-interp" />
+                  <span>Frame Interpolation (30 → 60 FPS)</span>
+                </label>
+                <label class="enhancer-check-row" id="editor-ai-upscale-wrap">
+                  <input type="checkbox" id="editor-enhance-ai-upscale" />
+                  <span>AI Upscale (Real-ESRGAN) <small id="editor-ai-upscale-status"></small></span>
+                </label>
+                <label class="enhancer-check-row" id="editor-ai-face-wrap">
+                  <input type="checkbox" id="editor-enhance-ai-face" />
+                  <span>Face Enhance (GFPGAN) <small id="editor-ai-face-status"></small></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Edit Caption Text -->
+          <div class="editor-controls editor-col-right">
+            <div class="control-group" id="editor-caption-editor-group" style="display:flex;flex-direction:column;height:100%;">
+              <label style="margin-bottom:6px;">
+                <span>📝 Edit Caption Text <span class="caption-edited-badge" id="editor-caption-edited-badge" style="display:none;">Edited</span></span>
+                <div class="caption-editor-header-actions">
+                  <button type="button" class="btn-secondary btn-xs" id="editor-caption-add" title="Add a new caption segment">+ Add</button>
+                  <button type="button" class="btn-secondary btn-xs" id="editor-caption-reset" title="Restore original AI transcription">⟲ Reset Text</button>
+                </div>
+              </label>
+              <div class="editor-caption-list editor-caption-list-tall" id="editor-caption-list"></div>
             </div>
           </div>
         </div>
         <div class="modal-footer">
           <button class="btn-secondary" id="editor-cancel">Cancel</button>
           <button class="btn-primary" id="editor-save">Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── YouTube Cookies Modal ───────────────────── -->
+    <div class="modal-overlay" id="cookies-modal">
+      <div class="modal-content cookies-modal-content">
+        <div class="modal-header">
+          <h3 class="modal-title">🍪 YouTube Cookies (JSON or Netscape)</h3>
+          <button class="modal-close" id="cookies-close">&times;</button>
+        </div>
+        <div class="cookies-modal-body">
+          <div class="cookies-status-banner" id="cookies-status-banner">Checking saved cookies...</div>
+          <ol class="cookies-steps">
+            <li>Install <strong>Cookie-Editor</strong> (JSON) or <strong>Get cookies.txt LOCALLY</strong> (Netscape) in your browser.</li>
+            <li>Open <strong>youtube.com</strong> in an <strong>Incognito / Private</strong> window and sign in.</li>
+            <li>Export cookies as <strong>JSON</strong> (or Netscape text), paste below, and close the incognito window without logging out.</li>
+          </ol>
+          <textarea id="cookies-input" class="cookies-textarea" rows="8" placeholder='Paste JSON array (e.g. [{"domain": ".youtube.com", "name": "SAPISID", ...}]) or Netscape cookies.txt content...' spellcheck="false"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cookies-clear" style="margin-right:auto;">Clear Saved</button>
+          <button type="button" class="btn-secondary" id="cookies-cancel">Cancel</button>
+          <button type="button" class="btn-primary" id="cookies-save">Save Cookies</button>
         </div>
       </div>
     </div>

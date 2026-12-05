@@ -8,7 +8,9 @@ L2S is a local web application powered by **Bun** and **Express** that turns lon
 
 ## Features
 
-- **Download & Upload**: Pulls videos from YouTube using `yt-dlp` (with `cookies.txt` support) or accepts local video file uploads.
+- **Download & Upload**: Pulls videos from YouTube using `yt-dlp` with automatic JS runtime detection (`deno`/`node`/`bun` + `--remote-components ejs:github`), multi-tier client & browser-cookie fallbacks, and local video file uploads.
+- **YouTube Cookie Manager (UI)**: Built-in **🍪 Cookies** modal in the header to paste cookies in either **JSON** (e.g., Cookie-Editor) or **Netscape** format, with automatic conversion, login-cookie detection, and temp-copy isolation so `yt-dlp` never overwrites your saved `cookies.txt`.
+- **Dashboard Redirect & Navigation**: Unknown non-API URLs automatically redirect back to the main dashboard (`/`), and OAuth callback pages include a **Navigate Back to Dashboard** button.
 - **Transcribe**: Uses the Groq Whisper API (`whisper-large-v3-turbo`) or a local `faster-whisper` Python fallback for word-level timestamps.
 - **Chunk & Score**: Automatically segments transcripts into 20–90 second clips and scores them heuristically based on speaking rate, hooks, and engagement markers.
 - **AI Ranking**: Evaluates and ranks top clip candidates using **Groq** or a local **Ollama** model (`qwen2.5:7b` by default).
@@ -80,6 +82,12 @@ Make sure the following are installed and available on your system `PATH`:
 4. **Edit**: Adjust framing (auto-crop or manual pan/zoom) and choose your subtitle style.
 5. **Render**: Render your final vertical shorts. Output MP4s and subtitle files are saved in the `output/` directory.
 
+### YouTube Cookies (Optional — Bot-Check Bypass & HD/4K)
+If YouTube asks to confirm you're not a bot or restricts HD/4K formats:
+1. Click **🍪 Cookies** in the top-right header of the web UI.
+2. Open YouTube in an **Incognito / Private** browser window, sign in, and export cookies as **JSON** (e.g., via *Cookie-Editor*) or **Netscape** (e.g., via *Get cookies.txt LOCALLY*).
+3. Paste the cookies into the modal, click **Save Cookies**, and close the incognito window without logging out.
+
 ---
 
 ## Testing
@@ -96,7 +104,8 @@ bun test
 - `src/`
   - `server.js`: Main Express + WebSocket backend server.
   - `pipeline.js`: Orchestrates download, transcription, chunking, ranking, and rendering.
-  - `downloader.js` / `uploader.js`: YouTube downloading (`yt-dlp`) and local file uploads.
+  - `downloader.js` / `uploader.js`: YouTube downloading (`yt-dlp` with multi-tier client/cookie fallbacks) and local file uploads.
+  - `cookies.js`: JSON/Netscape cookie converter, JS runtime & EJS detection, and temporary cookie-file isolation.
   - `transcriber.js`: Groq Whisper API and local `faster-whisper` integration.
   - `chunker.js` / `scorer.js`: Transcript segmentation and heuristic engagement scoring.
   - `llm.js` / `ranker.js`: Groq and Ollama LLM integration for virality ranking.

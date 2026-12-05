@@ -14,6 +14,8 @@ import { runPipeline, stopPipeline, getPipelineState } from './pipeline.js';
 import { runDemoPipeline } from './demo.js';
 import { checkDependencies } from './doctor.js';
 import { renderClips } from './renderer.js';
+import { CUSTOM_FONTS_DIR, ensureFontDirs, getAllFonts, saveCustomFont } from './fonts.js';
+import { detectEnhancerCapabilities } from './enhancer.js';
 import {
   getYouTubeAuthUrl, exchangeYouTubeCode,
   getInstagramAuthUrl, exchangeInstagramCode,
@@ -21,6 +23,14 @@ import {
   disconnectPlatform,
 } from './auth.js';
 import { publishClips } from './uploader.js';
+import {
+  parseAndConvertCookies,
+  getCookieStatus,
+  getMasterCookiesPath,
+  getJsRuntimeArgs,
+  createTempCookieCopy,
+  cleanupTempCookieCopy,
+} from './cookies.js';
 
 // ─── Load .env manually (no extra dependency) ────────
 const __filename = fileURLToPath(import.meta.url);
@@ -57,6 +67,8 @@ app.use(express.json());
 app.use(express.static(path.join(rootDir, 'public')));
 app.use('/output', express.static(path.join(rootDir, 'output')));
 app.use('/temp', express.static(path.join(rootDir, 'temp')));
+ensureFontDirs();
+app.use('/fonts/custom', express.static(CUSTOM_FONTS_DIR));
 
 // Serve raw video for the Live Editor
 app.get('/api/raw_video', (req, res) => {
@@ -187,6 +199,38 @@ app.post('/api/set-models', (req, res) => {
 });
 
 /**
+ * GET /api/fonts — List curated & custom uploaded fonts
+ */
+app.get('/api/fonts', (req, res) => {
+  res.json(getAllFonts());
+});
+
+/**
+ * GET /api/enhancer/capabilities — Detect GPU and available AI/FFmpeg enhancement backends
+ */
+app.get('/api/enhancer/capabilities', (req, res) => {
+  res.json(detectEnhancerCapabilities());
+});
+
+/**
+ * POST /api/fonts/upload — Upload and validate a .ttf or .otf font file
+ */
+app.post('/api/fonts/upload', express.json({ limit: '25mb' }), (req, res) => {
+  try {
+    const { fileName, dataBase64 } = req.body || {};
+    if (!fileName || !dataBase64) {
+      return res.status(400).json({ error: 'Missing fileName or font data.' });
+    }
+    const cleanBase64 = String(dataBase64).replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    const saved = saveCustomFont(fileName, buffer);
+    res.json({ success: true, font: saved });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Font upload failed.' });
+  }
+});
+
+/**
  * GET /api/download-zip — Download all rendered clips & captions in a zip
  */
 app.get('/api/download-zip', (req, res) => {
@@ -232,47 +276,81 @@ app.get('/api/status', async (req, res) => {
 });
 
 /**
+ * Cookie management endpoints (JSON or Netscape cookies.txt)
+ */
+app.get('/api/cookies/status', (req, res) => {
+  res.json(getCookieStatus());
+});
+
+app.post('/api/cookies', (req, res) => {
+  const { cookies } = req.body || {};
+  if (!cookies || typeof cookies !== 'string') {
+    return res.status(400).json({ error: 'Cookies text (JSON or Netscape format) is required' });
+  }
+
+  try {
+    const { netscapeText, count, hasYoutubeAuth } = parseAndConvertCookies(cookies);
+    fs.writeFileSync(getMasterCookiesPath(), netscapeText, 'utf-8');
+    res.json({ success: true, count, hasYoutubeAuth });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/cookies', (req, res) => {
+  try {
+    const cookiePath = getMasterCookiesPath();
+    if (fs.existsSync(cookiePath)) {
+      fs.unlinkSync(cookiePath);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
  * POST /api/video-info — Fetch YouTube video metadata
  */
 app.post('/api/video-info', async (req, res) => {
   const { url } = req.body;
   if (!url) return res.status(400).json({ error: 'URL is required' });
 
+  const jsRuntimeArgs = getJsRuntimeArgs();
+  const tempCookieFile = createTempCookieCopy();
+
   try {
-    // Try with extractor-args first (avoids 403)
-    let result = spawnSync('yt-dlp', [
+    const baseArgs = [
+      ...jsRuntimeArgs,
       '--dump-json',
       '--no-download',
       '--no-warnings',
-      '--extractor-args', 'youtube:player_client=mediaconnect',
       '--no-check-certificates',
-      url,
-    ], {
-      timeout: 30000,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    ];
 
-    // Fallback: try with cookies
-    if (result.error || result.status !== 0) {
-      result = spawnSync('yt-dlp', [
-        '--dump-json',
-        '--no-download',
-        '--no-warnings',
-        '--cookies-from-browser', 'chrome',
-        '--no-check-certificates',
-        url,
-      ], {
+    const attempts = [
+      [...baseArgs, '--extractor-args', 'youtube:player_client=mediaconnect', url],
+      ...(tempCookieFile ? [[...baseArgs, '--cookies', tempCookieFile, url]] : []),
+      [...baseArgs, url],
+      [...baseArgs, '--cookies-from-browser', 'firefox', url],
+      [...baseArgs, '--cookies-from-browser', 'chrome', url],
+    ];
+
+    let result = null;
+    for (const args of attempts) {
+      result = spawnSync('yt-dlp', args, {
         timeout: 30000,
         encoding: 'utf-8',
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
       });
+      if (!result.error && result.status === 0 && result.stdout?.trim()) {
+        break;
+      }
     }
 
-    if (result.error || result.status !== 0) {
-      return res.status(400).json({ error: 'Could not fetch video info. Check the URL.' });
+    if (!result || result.error || result.status !== 0) {
+      return res.status(400).json({ error: 'Could not fetch video info. Check the URL or add YouTube cookies.' });
     }
 
     const info = JSON.parse(result.stdout.trim());
@@ -286,6 +364,8 @@ app.post('/api/video-info', async (req, res) => {
     });
   } catch (e) {
     res.status(400).json({ error: 'Failed to parse video info' });
+  } finally {
+    cleanupTempCookieCopy(tempCookieFile);
   }
 });
 
@@ -721,11 +801,21 @@ function authResultPage(platform, success, error, username) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>${platform} — ${success ? 'Connected' : 'Error'}</title>
 <style>body{background:#06060a;color:#f0f0f5;font-family:'Inter',-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
 .card{background:${bg};border:1px solid ${border};border-radius:16px;padding:40px;text-align:center;max-width:400px;box-shadow:0 0 30px ${glow}}
-.emoji{font-size:3rem;margin-bottom:16px}h2{margin:0 0 8px;font-size:1.3rem}p{color:#8a8a9e;font-size:0.9rem;margin:0}</style></head>
-<body><div class="card"><div class="emoji">${emoji}</div><h2>${msg}</h2><p>This window will close automatically...</p></div>
+.emoji{font-size:3rem;margin-bottom:16px}h2{margin:0 0 8px;font-size:1.3rem}p{color:#8a8a9e;font-size:0.9rem;margin:0 0 20px}
+.btn{display:inline-block;padding:10px 18px;background:#8b5cf6;color:#fff;text-decoration:none;border-radius:8px;font-size:0.88rem;font-weight:600}</style></head>
+<body><div class="card"><div class="emoji">${emoji}</div><h2>${msg}</h2><p>This window will close automatically...</p><a class="btn" href="/">Navigate Back to Dashboard</a></div>
 <script>if(window.opener){window.opener.postMessage({type:'oauth_callback',platform:'${platform.toLowerCase()}',success:${success},username:${usernameJs},error:${errorJs}},'*')}
 setTimeout(()=>window.close(),2000)</script></body></html>`;
 }
+
+// ─── Fallback / Redirect Unknown URLs to Dashboard ──
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'API endpoint not found' });
+});
+
+app.use((req, res) => {
+  res.redirect('/');
+});
 
 // ─── Start Server ────────────────────────────────────
 const PORT = process.env.PORT || 3000;
