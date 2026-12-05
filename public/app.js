@@ -239,6 +239,7 @@ function handleMessage(data) {
 
     case 'clips_ready':
       allClips = data.clips || [];
+      saveWorkspaceState();
       detectedLanguage = data.language || detectedLanguage;
       showReviewSection(allClips);
       break;
@@ -246,6 +247,7 @@ function handleMessage(data) {
     case 'render_done':
       renderedFiles = data.files || [];
       showResultsSection(renderedFiles);
+      saveWorkspaceState();
       break;
 
     case 're_render_done': {
@@ -2120,7 +2122,51 @@ els.editorSubSpacing?.addEventListener('input', (e) => {
   applyCaptionStyleToPreview();
 });
 
-// ─── Play/Pause & Reset Controls ────────────
+// ─── Progress Saver (Auto-Save & Restore) ──
+const WORKSPACE_STORAGE_KEY = 'l2s_workspace_state_v1';
+
+function saveWorkspaceState() {
+  try {
+    if (!Array.isArray(allClips) || allClips.length === 0) return;
+    const payload = {
+      url: els.urlInput?.value || '',
+      allClips,
+      selectedIndices: Array.from(selectedClips || []),
+      renderedFiles: Array.isArray(renderedFiles) ? renderedFiles : [],
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(payload));
+  } catch (err) {
+    console.warn('Could not save workspace state:', err);
+  }
+}
+
+function restoreWorkspaceState() {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !Array.isArray(saved.allClips) || saved.allClips.length === 0) return;
+
+    if (saved.url && els.urlInput) els.urlInput.value = saved.url;
+    allClips = saved.allClips;
+    selectedClips = new Set(Array.isArray(saved.selectedIndices) ? saved.selectedIndices : allClips.map((_, i) => i));
+    if (typeof showReviewSection === 'function') {
+      showReviewSection(allClips);
+    }
+    if (Array.isArray(saved.renderedFiles) && saved.renderedFiles.length > 0 && typeof showResultsSection === 'function') {
+      renderedFiles = saved.renderedFiles;
+      showResultsSection(renderedFiles);
+    }
+    showToast(`Restored ${allClips.length} clips from your last session`, 'info');
+  } catch (err) {
+    console.warn('Could not restore workspace state:', err);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(restoreWorkspaceState, 150);
+});
 function syncPlayToggleBtn() {
   if (!els.editorPlayToggle || !els.editorVideo) return;
   els.editorPlayToggle.textContent = els.editorVideo.paused ? '▶ Play' : '⏸ Pause';
@@ -2461,6 +2507,7 @@ els.editorSaveBtn.addEventListener("click", async () => {
     }
     allClips[editingClipIndex].enhance = { ...(currentClipData.enhance || {}) };
     allClips[editingClipIndex].quality = els.editorQualitySelect ? els.editorQualitySelect.value : '1080p';
+    saveWorkspaceState();
     
     const cards = els.reviewGrid.querySelectorAll(".clip-card");
     if (cards[editingClipIndex]) {

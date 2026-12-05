@@ -1,4 +1,4 @@
-﻿# L2S - AI YouTube Shorts Studio (Cross-Platform Launcher)
+# L2S - AI YouTube Shorts Studio (Cross-Platform Launcher)
 $ErrorActionPreference = "Continue"
 
 Write-Host ""
