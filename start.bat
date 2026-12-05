@@ -1,4 +1,4 @@
-z@echo off
+@echo off
 setlocal enabledelayedexpansion
 title L2S - AI YouTube Shorts Studio
 color 0b
@@ -96,6 +96,26 @@ if %errorlevel% neq 0 (
 ) else (
     for /f "tokens=*" %%v in ('yt-dlp --version 2^>nul') do set YTDLP_VER=%%v
     echo     [OK] yt-dlp is available (v!YTDLP_VER!)
+)
+
+:: 4b. Check Python 3 & Python dependencies
+echo.
+echo [4b/6] Checking Python 3 ^& AI/OpenCV packages...
+where python >nul 2>&1
+if %errorlevel% neq 0 (
+    echo [!] Python 3 not found. Installing via winget...
+    winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
+    for /f "tokens=*" %%p in ('powershell -Command "[System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%p;%PATH%"
+)
+where python >nul 2>&1
+if %errorlevel% equ 0 (
+    if exist "scripts\requirements.txt" (
+        echo     Installing Python packages (faster-whisper, opencv, numpy)...
+        python -m pip install --quiet -r scripts\requirements.txt
+    )
+    echo     [OK] Python 3 is ready.
+) else (
+    echo     [WARNING] Python 3 not found. Local Whisper ^& auto-crop will be unavailable.
 )
 
 :: 5. Check Environment (.env) & LLM

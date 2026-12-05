@@ -1,4 +1,4 @@
-# L2S - AI YouTube Shorts Studio (Cross-Platform Launcher)
+﻿# L2S - AI YouTube Shorts Studio (Cross-Platform Launcher)
 $ErrorActionPreference = "Continue"
 
 Write-Host ""
@@ -65,6 +65,24 @@ if (Get-Command "yt-dlp" -ErrorAction SilentlyContinue) {
     Write-Host "    [OK] yt-dlp is ready (v$ytdlpVersion)" -ForegroundColor Green
 } else {
     Write-Host "    [WARNING] yt-dlp could not be installed automatically. Run: winget install yt-dlp.yt-dlp" -ForegroundColor DarkYellow
+}
+
+# 4b. Check Python 3 & requirements.txt
+Write-Host ""
+Write-Host "[4b/6] Checking Python 3 & AI/OpenCV packages..." -ForegroundColor Yellow
+if (-not (Get-Command "python" -ErrorAction SilentlyContinue)) {
+    Write-Host "[!] Python 3 missing. Attempting installation via winget..." -ForegroundColor Yellow
+    winget install --id Python.Python.3.11 -e --accept-source-agreements --accept-package-agreements
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+}
+if (Get-Command "python" -ErrorAction SilentlyContinue) {
+    if (Test-Path "scripts/requirements.txt") {
+        Write-Host "    Installing Python packages (faster-whisper, opencv, numpy)..." -ForegroundColor Yellow
+        python -m pip install --quiet -r scripts/requirements.txt
+    }
+    Write-Host "    [OK] Python 3 is ready!" -ForegroundColor Green
+} else {
+    Write-Host "    [WARNING] Python 3 not found. Local Whisper & auto-crop will be unavailable." -ForegroundColor DarkYellow
 }
 
 # 5. Check .env and Ollama
