@@ -5,12 +5,24 @@
 import { spawnSync, spawn } from "child_process";
 import fs from "fs";
 import path from "path";
+import { fileURLToPath } from "url";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const LOCAL_BIN_DIR = path.resolve(__dirname, "..", "bin");
 const IS_WINDOWS = process.platform === "win32";
+
+function resolveBinCommand(cmd) {
+  const exe = IS_WINDOWS && !cmd.endsWith(".exe") ? `${cmd}.exe` : cmd;
+  const localPath = path.join(LOCAL_BIN_DIR, exe);
+  if (fs.existsSync(localPath)) return localPath;
+  return cmd;
+}
 
 function commandExists(cmd, args = ["-version"]) {
   try {
-    const res = spawnSync(cmd, args, {
+    const resolved = resolveBinCommand(cmd);
+    const res = spawnSync(resolved, args, {
       timeout: 4000,
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -141,7 +153,7 @@ export async function runOptionalAIUpscale(inputVideo, outputVideo, options = {}
     await runCmd("ffmpeg", ["-i", inputVideo, "-qscale:v", "2", path.join(inFrames, "frame_%06d.png"), "-y"]);
 
     // Run Real-ESRGAN
-    await runCmd("realesrgan-ncnn-vulkan", [
+    await runCmd(resolveBinCommand("realesrgan-ncnn-vulkan"), [
       "-i", inFrames,
       "-o", outFrames,
       "-s", String(scale),

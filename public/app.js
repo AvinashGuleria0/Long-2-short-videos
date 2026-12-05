@@ -128,6 +128,16 @@ const els = {
   editorAiUpscaleStatus: $('#editor-ai-upscale-status'),
   editorEnhanceAiFace: $('#editor-enhance-ai-face'),
   editorAiFaceStatus: $('#editor-ai-face-status'),
+  editorPlayToggle: $('#editor-play-toggle'),
+  editorZoomReset: $('#editor-zoom-reset'),
+  editorColorReset: $('#editor-color-reset'),
+  editorCaptionDefault: $('#editor-caption-default'),
+  editorAiUpscaleGuide: $('#editor-ai-upscale-guide'),
+  editorAiFaceGuide: $('#editor-ai-face-guide'),
+  aiInstallModal: $('#ai-install-modal'),
+  aiInstallClose: $('#ai-install-close'),
+  aiInstallDone: $('#ai-install-done'),
+  aiInstallRecheck: $('#ai-install-recheck'),
   editorStart: $('#editor-start'),
   editorEnd: $('#editor-end'),
   editorZoom: $('#editor-zoom'),
@@ -2110,12 +2120,78 @@ els.editorSubSpacing?.addEventListener('input', (e) => {
   applyCaptionStyleToPreview();
 });
 
+// ─── Play/Pause & Reset Controls ────────────
+function syncPlayToggleBtn() {
+  if (!els.editorPlayToggle || !els.editorVideo) return;
+  els.editorPlayToggle.textContent = els.editorVideo.paused ? '▶ Play' : '⏸ Pause';
+}
+
+els.editorVideo.addEventListener('play', syncPlayToggleBtn);
+els.editorVideo.addEventListener('pause', syncPlayToggleBtn);
+
+els.editorPlayToggle?.addEventListener('click', () => {
+  if (!els.editorVideo) return;
+  if (els.editorVideo.paused) {
+    els.editorVideo.play().catch(() => {});
+  } else {
+    els.editorVideo.pause();
+  }
+});
+
+els.editorZoomReset?.addEventListener('click', () => {
+  if (!currentClipData) return;
+  els.editorZoom.value = '1.0';
+  currentClipData.zoom = 1.0;
+  currentClipData.panX = 0;
+  currentClipData.panY = 0;
+  updateEditorLabels();
+  showToast('Zoom & pan reset to default', 'info');
+});
+
+els.editorColorReset?.addEventListener('click', () => {
+  if (!currentClipData) return;
+  els.editorExposure.value = '0';
+  els.editorContrast.value = '1.0';
+  els.editorSaturation.value = '1.0';
+  els.editorSharpen.value = '0.0';
+  updateEditorLabels();
+  showToast('Colors reset to default', 'info');
+});
+
+els.editorCaptionDefault?.addEventListener('click', () => {
+  if (!currentClipData) return;
+  currentClipData.captionStyle = { ...DEFAULT_CAPTION_STYLE };
+  ensureGoogleFontCSS(currentClipData.captionStyle.fontFamily);
+  syncCaptionStyleControlsFromClip();
+  renderFontPickerList();
+  applyCaptionStyleToPreview();
+  showToast('Caption style reset to default', 'info');
+});
+
 // ─── Video Enhancer & Before/After Preview ──
 let isCompareBeforeMode = false;
 let enhancerCapsLoaded = false;
 
-async function loadEnhancerCapabilities() {
-  if (enhancerCapsLoaded) return;
+function openAiInstallModal() {
+  els.aiInstallModal?.classList.add('visible');
+}
+
+function closeAiInstallModal() {
+  els.aiInstallModal?.classList.remove('visible');
+}
+
+els.aiInstallClose?.addEventListener('click', closeAiInstallModal);
+els.aiInstallDone?.addEventListener('click', closeAiInstallModal);
+els.editorAiUpscaleGuide?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openAiInstallModal(); });
+els.editorAiFaceGuide?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openAiInstallModal(); });
+
+els.aiInstallRecheck?.addEventListener('click', async () => {
+  await loadEnhancerCapabilities(true);
+  showToast('Enhancer capabilities re-checked', 'info');
+});
+
+async function loadEnhancerCapabilities(force = false) {
+  if (enhancerCapsLoaded && !force) return;
   try {
     const res = await fetch('/api/enhancer/capabilities');
     if (!res.ok) return;
@@ -2129,16 +2205,32 @@ async function loadEnhancerCapabilities() {
 
     if (els.editorEnhanceAiUpscale) {
       els.editorEnhanceAiUpscale.disabled = !caps.backends.realesrgan;
-      if (!caps.backends.realesrgan && els.editorAiUpscaleStatus) {
-        els.editorAiUpscaleStatus.textContent = '(Not installed — FFmpeg Lanczos active)';
-        els.editorEnhanceAiUpscale.closest('label')?.classList.add('disabled');
+      const wrap = els.editorEnhanceAiUpscale.closest('label');
+      if (!caps.backends.realesrgan) {
+        if (els.editorAiUpscaleStatus) els.editorAiUpscaleStatus.textContent = '(Not installed)';
+        if (els.editorAiUpscaleGuide) els.editorAiUpscaleGuide.style.display = 'inline';
+        wrap?.classList.add('disabled');
+        if (wrap) wrap.onclick = (e) => { if (els.editorEnhanceAiUpscale.disabled) { e.preventDefault(); openAiInstallModal(); } };
+      } else {
+        if (els.editorAiUpscaleStatus) els.editorAiUpscaleStatus.textContent = '(Ready)';
+        if (els.editorAiUpscaleGuide) els.editorAiUpscaleGuide.style.display = 'none';
+        wrap?.classList.remove('disabled');
+        if (wrap) wrap.onclick = null;
       }
     }
     if (els.editorEnhanceAiFace) {
       els.editorEnhanceAiFace.disabled = !caps.backends.gfpgan;
-      if (!caps.backends.gfpgan && els.editorAiFaceStatus) {
-        els.editorAiFaceStatus.textContent = '(Not installed)';
-        els.editorEnhanceAiFace.closest('label')?.classList.add('disabled');
+      const wrap = els.editorEnhanceAiFace.closest('label');
+      if (!caps.backends.gfpgan) {
+        if (els.editorAiFaceStatus) els.editorAiFaceStatus.textContent = '(Not installed)';
+        if (els.editorAiFaceGuide) els.editorAiFaceGuide.style.display = 'inline';
+        wrap?.classList.add('disabled');
+        if (wrap) wrap.onclick = (e) => { if (els.editorEnhanceAiFace.disabled) { e.preventDefault(); openAiInstallModal(); } };
+      } else {
+        if (els.editorAiFaceStatus) els.editorAiFaceStatus.textContent = '(Ready)';
+        if (els.editorAiFaceGuide) els.editorAiFaceGuide.style.display = 'none';
+        wrap?.classList.remove('disabled');
+        if (wrap) wrap.onclick = null;
       }
     }
   } catch (err) {

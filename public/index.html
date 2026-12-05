@@ -600,6 +600,7 @@
             <div class="control-group">
               <label>
                 <span>Quick Presets</span>
+                <button type="button" class="btn-secondary btn-xs" id="editor-caption-default" title="Reset font, colors, and caption style to default">⟲ Default</button>
               </label>
               <div class="caption-presets-row" id="editor-caption-presets">
                 <button type="button" class="btn-secondary btn-xs" data-preset="hormozi">🔥 Viral Bold</button>
@@ -694,11 +695,14 @@
 
           <!-- CENTER COLUMN: Video Preview + Compact Video/Enhancer Tabs -->
           <div class="editor-canvas-wrapper editor-col-center">
-            <!-- Aspect Ratio Selector -->
-            <div class="ratio-selector" id="ratio-selector">
-              <button class="ratio-btn active" data-ratio="9:16" title="Vertical (TikTok, Reels, Shorts)">9:16</button>
-              <button class="ratio-btn" data-ratio="16:9" title="Horizontal (YouTube)">16:9</button>
-              <button class="ratio-btn" data-ratio="1:1" title="Square (Instagram)">1:1</button>
+            <!-- Top Bar: Aspect Ratio + Play/Pause -->
+            <div class="editor-preview-topbar">
+              <div class="ratio-selector" id="ratio-selector">
+                <button class="ratio-btn active" data-ratio="9:16" title="Vertical (TikTok, Reels, Shorts)">9:16</button>
+                <button class="ratio-btn" data-ratio="16:9" title="Horizontal (YouTube)">16:9</button>
+                <button class="ratio-btn" data-ratio="1:1" title="Square (Instagram)">1:1</button>
+              </div>
+              <button type="button" class="btn-secondary btn-xs" id="editor-play-toggle" title="Play / Pause preview video">⏸ Pause</button>
             </div>
             <div class="editor-canvas-container" id="editor-canvas-container">
               <video id="editor-video" playsinline loop></video>
@@ -735,7 +739,10 @@
               <div class="control-group">
                 <label>
                   <span>Zoom Level</span>
-                  <span id="editor-val-zoom">1.0x</span>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span id="editor-val-zoom">1.0x</span>
+                    <button type="button" class="btn-secondary btn-xs" id="editor-zoom-reset" title="Reset zoom & pan to default">⟲ Reset</button>
+                  </div>
                 </label>
                 <input type="range" id="editor-zoom" min="0.1" max="3.0" value="1.0" step="0.1">
               </div>
@@ -750,6 +757,9 @@
             </div>
 
             <div class="editor-tab-panel" data-tab-panel="color">
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="button" class="btn-secondary btn-xs" id="editor-color-reset" title="Reset all color & filter sliders to default">⟲ Reset Colors</button>
+              </div>
               <div class="control-group">
                 <label><span>Exposure</span><span id="editor-val-exposure">0.0</span></label>
                 <input type="range" id="editor-exposure" min="-1.0" max="1.0" value="0" step="0.05">
@@ -799,11 +809,11 @@
                 </label>
                 <label class="enhancer-check-row" id="editor-ai-upscale-wrap">
                   <input type="checkbox" id="editor-enhance-ai-upscale" />
-                  <span>AI Upscale (Real-ESRGAN) <small id="editor-ai-upscale-status"></small></span>
+                  <span>AI Upscale (Real-ESRGAN) <small id="editor-ai-upscale-status"></small> <span class="editor-install-hint" id="editor-ai-upscale-guide" style="display:none;">How to install?</span></span>
                 </label>
                 <label class="enhancer-check-row" id="editor-ai-face-wrap">
                   <input type="checkbox" id="editor-enhance-ai-face" />
-                  <span>Face Enhance (GFPGAN) <small id="editor-ai-face-status"></small></span>
+                  <span>Face Enhance (GFPGAN) <small id="editor-ai-face-status"></small> <span class="editor-install-hint" id="editor-ai-face-guide" style="display:none;">How to install?</span></span>
                 </label>
               </div>
             </div>
@@ -826,6 +836,35 @@
         <div class="modal-footer">
           <button class="btn-secondary" id="editor-cancel">Cancel</button>
           <button class="btn-primary" id="editor-save">Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Enhancer Install Guide Modal -->
+    <div class="modal-overlay" id="ai-install-modal">
+      <div class="modal-content" style="max-width:560px;">
+        <div class="modal-header">
+          <h3 class="modal-title" id="ai-install-title">🛠️ Install AI Enhancer Backend</h3>
+          <button class="modal-close" id="ai-install-close">&times;</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;font-size:0.84rem;line-height:1.5;color:var(--text-secondary);">
+          <p>Your GPU is already detected! To unlock local AI Upscaling and Face Enhancement, install the optional backend below:</p>
+          <div style="background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;">
+            <strong style="color:var(--text-primary);">1. AI Upscale (Real-ESRGAN — 4K / 2x)</strong>
+            <ol style="margin:6px 0 0 18px;padding:0;">
+              <li>Download <code>realesrgan-ncnn-vulkan-*-windows.zip</code> from <a href="https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases" target="_blank" rel="noopener" style="color:#a78bfa;">GitHub Releases</a>.</li>
+              <li>Extract <code>realesrgan-ncnn-vulkan.exe</code> and the <code>models/</code> folder into <code>E:\random\L2S\bin\</code> (or add it to your Windows PATH).</li>
+            </ol>
+          </div>
+          <div style="background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;">
+            <strong style="color:var(--text-primary);">2. Face Enhance (GFPGAN)</strong>
+            <p style="margin:6px 0 0;">Run this in your Python terminal:</p>
+            <code style="display:block;margin-top:4px;padding:6px 8px;background:rgba(0,0,0,0.35);border-radius:4px;color:#e2e8f0;">pip install gfpgan</code>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="ai-install-recheck">🔄 Re-check Now</button>
+          <button type="button" class="btn-primary" id="ai-install-done">Got it</button>
         </div>
       </div>
     </div>
