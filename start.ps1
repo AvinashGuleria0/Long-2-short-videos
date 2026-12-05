@@ -47,18 +47,24 @@ if (Get-Command "ffmpeg" -ErrorAction SilentlyContinue) {
     Write-Host "    [WARNING] FFmpeg is not found. Please install it with: winget install Gyan.FFmpeg" -ForegroundColor DarkYellow
 }
 
-# 4. Check Python & yt-dlp
+# 4. Check yt-dlp
 Write-Host ""
 Write-Host "[4/6] Checking yt-dlp (YouTube downloader)..." -ForegroundColor Yellow
 if (-not (Get-Command "yt-dlp" -ErrorAction SilentlyContinue)) {
-    Write-Host "[!] yt-dlp missing. Attempting to install via pip..." -ForegroundColor Yellow
-    python -m pip install --upgrade yt-dlp
+    Write-Host "[!] yt-dlp missing. Attempting installation via winget..." -ForegroundColor Yellow
+    winget install --id yt-dlp.yt-dlp -e --accept-source-agreements --accept-package-agreements
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+    if (-not (Get-Command "yt-dlp" -ErrorAction SilentlyContinue)) {
+        Write-Host "[*] Trying direct standalone download..." -ForegroundColor Yellow
+        Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "yt-dlp.exe"
+        $env:Path = "$PWD;" + $env:Path
+    }
 }
 if (Get-Command "yt-dlp" -ErrorAction SilentlyContinue) {
     $ytdlpVersion = yt-dlp --version
     Write-Host "    [OK] yt-dlp is ready (v$ytdlpVersion)" -ForegroundColor Green
 } else {
-    Write-Host "    [WARNING] yt-dlp could not be installed. Please run: pip install --upgrade yt-dlp" -ForegroundColor DarkYellow
+    Write-Host "    [WARNING] yt-dlp could not be installed automatically. Run: winget install yt-dlp.yt-dlp" -ForegroundColor DarkYellow
 }
 
 # 5. Check .env and Ollama

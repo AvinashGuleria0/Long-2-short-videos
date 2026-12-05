@@ -1,4 +1,4 @@
-@echo off
+z@echo off
 setlocal enabledelayedexpansion
 title L2S - AI YouTube Shorts Studio
 color 0b
@@ -69,24 +69,30 @@ if %errorlevel% neq 0 (
 
 :: 4. Check Python & yt-dlp
 echo.
-echo [4/6] Checking Python ^& yt-dlp (Required for downloading videos)...
-where python >nul 2>&1
+echo [4/6] Checking yt-dlp (Required for downloading videos)...
+where yt-dlp >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [!] Python is not installed.
-    echo [*] Attempting to install Python via winget...
-    winget install Python.Python.3.11 --accept-source-agreements --accept-package-agreements
+    echo [!] yt-dlp not found in PATH.
+    echo [*] Attempting automated installation via winget...
+    winget install --id yt-dlp.yt-dlp -e --accept-source-agreements --accept-package-agreements
     for /f "tokens=*" %%p in ('powershell -Command "[System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%p;%PATH%"
+    where yt-dlp >nul 2>&1
+    if %errorlevel% neq 0 (
+        echo [*] Winget failed or not available, trying Python pip...
+        python -m pip install --upgrade yt-dlp >nul 2>&1
+        where yt-dlp >nul 2>&1
+        if %errorlevel% neq 0 (
+            echo [*] Downloading standalone yt-dlp executable directly...
+            powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile 'yt-dlp.exe'"
+            set "PATH=%CD%;%PATH%"
+        )
+    )
 )
 where yt-dlp >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [!] yt-dlp not found. Installing via pip...
-    python -m pip install --upgrade yt-dlp
-    where yt-dlp >nul 2>&1
-    if %errorlevel% neq 0 (
-        echo [WARNING] yt-dlp installation could not be completed automatically.
-    ) else (
-        echo     [OK] yt-dlp installed successfully!
-    )
+    color 0e
+    echo [WARNING] yt-dlp could not be installed automatically.
+    echo Please install it manually by running: winget install yt-dlp.yt-dlp
 ) else (
     for /f "tokens=*" %%v in ('yt-dlp --version 2^>nul') do set YTDLP_VER=%%v
     echo     [OK] yt-dlp is available (v!YTDLP_VER!)

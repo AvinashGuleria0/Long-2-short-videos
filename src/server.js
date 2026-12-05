@@ -43,6 +43,10 @@ try {
       }
     }
   }
+  // Allow API_KEY alias for GROQ_API_KEY
+  if (!process.env.GROQ_API_KEY && process.env.API_KEY) {
+    process.env.GROQ_API_KEY = process.env.API_KEY;
+  }
 } catch (e) { /* ignore */ }
 
 // ─── App Setup ───────────────────────────────────────

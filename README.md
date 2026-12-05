@@ -1,80 +1,111 @@
 # L2S (Long-to-Short) — AI-Powered YouTube → Viral Shorts
 
 > Turn long-form videos into viral-ready vertical shorts, entirely on your local machine. Free, no cloud restrictions.
-Saw a bunch of paid tools doing this — why pay when you can run it locally? L2S uses **faster-whisper** for transcription, **Ollama** for AI ranking, and **FFmpeg** for rendering with advanced manual framing control. Everything runs on your machine.
 
+L2S is a local web application powered by **Bun** and **Express** that turns long-form videos into vertical 9:16 shorts. It combines **Groq** (or local **faster-whisper**) for transcription, **Groq** (or local **Ollama**) for AI virality ranking, **OpenCV** for face detection and auto-cropping, and **FFmpeg** for rendering with burned-in subtitles.
 
-
-
-
-L2S is a local web application that turns long-form videos into viral-ready vertical shorts. 
-It runs a Node.js Express server and provides a web UI to process videos locally on your machine, eliminating the need for expensive cloud subscriptions.
-
+---
 
 ## Features
 
-- **Download**: Pulls videos from YouTube using `yt-dlp` (or processes local video files).
-- **Transcribe**: Uses the lightning-fast Groq Whisper API (or a local `faster-whisper` Python fallback) to transcribe audio with precise word-level timestamps.
-- **Chunk & Score**: Automatically chunks the transcript into 20–90 second natural segments and scores them heuristically based on speaking rate, hooks, and engagement markers.
-- **AI Ranking**: Sends top clip candidates to a local LLM via `Ollama` to evaluate and score their virality.
-- **Render**: Customizes the video with smart vertical cropping and renders the final MP4 clips with burned-in subtitles using `FFmpeg`.
+- **Download & Upload**: Pulls videos from YouTube using `yt-dlp` (with `cookies.txt` support) or accepts local video file uploads.
+- **Transcribe**: Uses the Groq Whisper API (`whisper-large-v3-turbo`) or a local `faster-whisper` Python fallback for word-level timestamps.
+- **Chunk & Score**: Automatically segments transcripts into 20–90 second clips and scores them heuristically based on speaking rate, hooks, and engagement markers.
+- **AI Ranking**: Evaluates and ranks top clip candidates using **Groq** or a local **Ollama** model (`qwen2.5:7b` by default).
+- **Auto-Crop & Face Detection**: Uses OpenCV (`scripts/auto_crop.py`, `scripts/face_detect.py`) for smart vertical framing alongside manual pan/zoom controls.
+- **Render & Subtitles**: Generates final 9:16 MP4 clips with customizable burned-in subtitles using `FFmpeg`.
+- **Diagnostics & Demo Mode**: Built-in environment/dependency checks (`src/doctor.js`) and demo pipeline support (`src/demo.js`).
 
-## How It Works
+---
 
 ## Prerequisites
 
-Before running the project, make sure you have the following installed on your system:
+Make sure the following are installed and available on your system `PATH`:
 
-- **Node.js** (v18+)
-- **FFmpeg** (Must be installed and added to your system PATH)
-- **yt-dlp** (Must be installed and added to your system PATH)
-- **Ollama** (For local AI ranking. Recommended model: `llama3.2:3b`)
-- *(Optional)* **Python 3** (Only required if you plan to use local `faster-whisper` for transcription instead of the Groq API)
+- **[Bun](https://bun.sh/)** (recommended runtime for `dev`, `start`, and `test`) or **Node.js** (v18+)
+- **FFmpeg** (required for video processing and subtitle rendering)
+- **yt-dlp** (required for downloading YouTube videos)
+- **Python 3** (required for local `faster-whisper` transcription and OpenCV auto-crop/face detection)
+- **Ollama** *(optional)* — required only if using local LLM ranking (`LLM_PROVIDER=ollama`)
+
+---
 
 ## Installation & Setup
 
-1. **Clone the repository and navigate to the directory:**
+1. **Install JavaScript dependencies:**
    ```bash
-   git clone https://github.com/yourusername/skate.git
-   cd skate
+   bun install
    ```
 
-2. **Install Node.js dependencies:**
+2. **Install Python dependencies** *(for auto-crop, face detection, and local Whisper)*:
    ```bash
-   npm install
+   pip install -r scripts/requirements.txt
    ```
 
-3. **Set up Environment Variables:**
-   Create or edit the `.env` file in the root directory and add your Groq API key for faster transcriptions:
+3. **Configure environment variables:**
+   Copy `.env.example` to `.env` and update the values as needed:
    ```env
+   PORT=3000
+
+   # LLM Configuration: 'groq' or 'ollama'
+   LLM_PROVIDER=groq
    GROQ_API_KEY=your_groq_api_key_here
+   GROQ_MODEL=openai/gpt-oss-20b
+
+   # Whisper Configuration: 'groq' or 'local'
+   WHISPER_PROVIDER=groq
+   WHISPER_MODEL=whisper-large-v3-turbo
+
+   # Local Ollama Fallback / Settings
+   OLLAMA_URL=http://localhost:11434
+   OLLAMA_MODEL=qwen2.5:7b
    ```
 
 4. **Start the local server:**
    ```bash
-   npm run dev
+   bun run dev
    ```
-   *This will start the Node.js Express server on port 3000.*
+   On Windows, you can also launch the app using `start.bat` or `start.ps1`.
 
 5. **Open the Web UI:**
-   Navigate to `http://localhost:3000` in your web browser.
+   Navigate to `http://localhost:3000` in your browser.
+
+---
 
 ## How to Use
 
-1. **Input**: Enter a YouTube URL or select a local video file in the web interface.
-2. **Process**: The application will automatically download the video, transcribe the audio, and chunk it into potential clips.
-3. **Review**: Review the AI-ranked clips and choose the ones you want to finalize.
-4. **Edit**: Adjust the framing (pan/zoom) and choose your preferred subtitle style.
-5. **Render**: Click render to generate your final vertical shorts. Your rendered clips and subtitle files will be saved in the `output/` directory.
+1. **Input**: Paste a YouTube URL or upload a local video file in the web interface.
+2. **Process**: L2S downloads/loads the video, transcribes the audio, and chunks it into candidate clips.
+3. **Review**: Inspect the AI-ranked clips and select the ones you want to export.
+4. **Edit**: Adjust framing (auto-crop or manual pan/zoom) and choose your subtitle style.
+5. **Render**: Render your final vertical shorts. Output MP4s and subtitle files are saved in the `output/` directory.
 
+---
 
+## Testing
+
+Run the test suite with Bun:
+```bash
+bun test
+```
+
+---
 
 ## Project Structure
 
-- `src/server.js`: The main Express backend server.
-- `src/downloader.js`: Handles video downloading using yt-dlp.
-- `src/transcriber.js`: Interfaces with the Groq API or local Whisper script.
-- `src/ranker.js`: Interfaces with Ollama to intelligently rank clips.
-- `src/renderer.js`: Uses FFmpeg to apply crops and burn subtitles into the video.
-- `public/`: Contains the frontend web interface (`index.html`, `style.css`, `app.js`).
-- `output/`: Where your final rendered clips and captions are saved.
+- `src/`
+  - `server.js`: Main Express + WebSocket backend server.
+  - `pipeline.js`: Orchestrates download, transcription, chunking, ranking, and rendering.
+  - `downloader.js` / `uploader.js`: YouTube downloading (`yt-dlp`) and local file uploads.
+  - `transcriber.js`: Groq Whisper API and local `faster-whisper` integration.
+  - `chunker.js` / `scorer.js`: Transcript segmentation and heuristic engagement scoring.
+  - `llm.js` / `ranker.js`: Groq and Ollama LLM integration for virality ranking.
+  - `renderer.js` / `subtitles.js`: FFmpeg vertical cropping and subtitle burn-in.
+  - `auth.js` / `social.js` / `doctor.js` / `demo.js`: Auth helpers, social utilities, system diagnostics, and demo mode.
+- `scripts/`
+  - `auto_crop.py` / `face_detect.py`: OpenCV-based face detection and smart vertical cropping.
+  - `whisper_transcribe.py`: Local `faster-whisper` transcription script.
+  - `requirements.txt`: Python dependencies.
+- `public/`: Frontend web interface (`index.html`, `style.css`, `app.js`).
+- `output/`: Final rendered vertical shorts and subtitle files.
+- `start.bat` / `start.ps1`: Windows startup scripts.
